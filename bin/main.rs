@@ -1,10 +1,13 @@
 use clap::{Parser, ValueEnum};
 use soroban_audit_toolkit::checks;
-use walkdir::WalkDir;
 use std::fs;
+use walkdir::WalkDir;
 
 #[derive(Parser)]
-#[command(name = "soroban-audit", about = "Static audit tool for Soroban smart contracts")]
+#[command(
+    name = "soroban-audit",
+    about = "Static audit tool for Soroban smart contracts"
+)]
 struct Cli {
     /// Path to contract directory or file
     path: String,
@@ -14,7 +17,10 @@ struct Cli {
 }
 
 #[derive(Clone, ValueEnum)]
-enum Format { Text, Json }
+enum Format {
+    Text,
+    Json,
+}
 
 fn main() {
     let cli = Cli::parse();
@@ -23,7 +29,7 @@ fn main() {
     for entry in WalkDir::new(&cli.path)
         .into_iter()
         .filter_map(|e| e.ok())
-        .filter(|e| e.path().extension().map_or(false, |x| x == "rs"))
+        .filter(|e| e.path().extension().is_some_and(|x| x == "rs"))
     {
         if let Ok(src) = fs::read_to_string(entry.path()) {
             let findings = checks::run(&src, entry.path().to_str().unwrap_or("?"));
@@ -32,7 +38,13 @@ fn main() {
     }
 
     match cli.format {
-        Format::Json => println!("{}", serde_json::to_string_pretty(&all_findings).unwrap()),
+        Format::Json => match serde_json::to_string_pretty(&all_findings) {
+            Ok(json) => println!("{json}"),
+            Err(e) => {
+                eprintln!("failed to serialize findings: {e}");
+                std::process::exit(1);
+            }
+        },
         Format::Text => {
             if all_findings.is_empty() {
                 println!("✅ No issues found.");
